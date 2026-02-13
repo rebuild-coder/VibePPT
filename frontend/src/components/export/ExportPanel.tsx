@@ -1,91 +1,37 @@
-import { useState } from 'react';
-import { Download, File, Loader2, CheckCircle } from 'lucide-react';
-import { useExportPPTX, useExportThemes } from '../hooks/useApi';
-import toast from 'react-hot-toast';
-
-interface ExportPanelProps {
-  projectId?: string;
-  projectName?: string;
-}
-
-interface Theme {
-  id: string;
-  name: string;
-  preview?: {
-    background: string;
-    titleColor: string;
-    accentColor: string;
-  };
-}
-
-interface Layout {
-  id: string;
-  name: string;
-}
+// Helper function to build color strings
+const buildColor = (color?: string, fallback = 'ddd') => color ? `#${color}` : `#${fallback}`;
 
 export default function ExportPanel({ projectId, projectName }: ExportPanelProps) {
-  const [exporting, setExporting] = useState(false);
-  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
-  
-  // 导出选项
-  const [selectedTheme, setSelectedTheme] = useState('modern');
-  const [aspectRatio, setAspectRatio] = useState('16:9');
-  const [includeScript, setIncludeScript] = useState(true);
-  const [includeNotes, setIncludeNotes] = useState(false);
-  const [imageQuality, setImageQuality] = useState<'high' | 'medium' | 'low'>('high');
-
-  // 获取主题列表（模拟数据）
-  const themes: Theme[] = [
-    { id: 'modern', name: '现代极简', preview: { background: 'FFFFFF', titleColor: '1a1a2e', accentColor: '0ea5e9' }},
-    { id: 'tech', name: '科技感', preview: { background: '0f172a', titleColor: '38bdf8', accentColor: '22d3ee' }},
-    { id: 'business', name: '商务蓝', preview: { background: 'FFFFFF', titleColor: '1e40af', accentColor: '3b82f6' }},
-    { id: 'minimal', name: '极简白', preview: { background: 'FFFFFF', titleColor: '000000', accentColor: 'cccccc' }},
-  ];
-
-  const { exportPPT, downloading } = useExportPPTX();
-
-  // 处理导出
-  const handleExport = async () => {
-    if (!projectId) {
-      toast.error('请先保存项目');
-      return;
-    }
-
-    setExporting(true);
-    setDownloadUrl(null);
-
-    try {
-      const result = await exportPPT(projectId, {
-        theme: selectedTheme,
-        format: 'pptx',
-        options: {
-          includeScript,
-          includeNotes,
-          imageQuality,
-          aspectRatio
-        }
-      });
-      
-      setDownloadUrl(result.downloadUrl);
-      toast.success('PPT 导出成功！');
-    } catch (error) {
-      console.error('导出失败:', error);
-      toast.error('导出失败，请重试');
-    } finally {
-      setExporting(false);
-    }
-  };
-
-  // 下载文件
-  const handleDownload = () => {
-    if (!downloadUrl) return;
-    
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.download = `${projectName || 'presentation'}.pptx`;
-    link.click();
-    toast.success('开始下载');
-  };
+  // 主题预览渲染函数
+  const renderThemePreview = (theme: typeof themes[0]) => (
+    <div
+      className="h-16 rounded mb-2 flex flex-col justify-center px-2"
+      style={{
+        backgroundColor: buildColor(theme.preview?.background)
+      }}
+    >
+      <div
+        className="text-xs font-bold"
+        style={{ color: buildColor(theme.preview?.titleColor) }}
+      >
+        {theme.name}
+      </div>
+      <div className="flex space-x-1 mt-1">
+        <div
+          className="w-4 h-1 rounded"
+          style={{ backgroundColor: buildColor(theme.preview?.accentColor) }}
+        />
+        <div
+          className="w-4 h-1 rounded opacity-50"
+          style={{ backgroundColor: buildColor(theme.preview?.accentColor) }}
+        />
+        <div
+          className="w-4 h-1 rounded opacity-25"
+          style={{ backgroundColor: buildColor(theme.preview?.accentColor) }}
+        />
+      </div>
+    </div>
+  );
 
   return (
     <div className="bg-white rounded-lg shadow-lg overflow-hidden">
@@ -95,9 +41,6 @@ export default function ExportPanel({ projectId, projectName }: ExportPanelProps
           <Download className="w-5 h-5 mr-2" />
           导出 PPT
         </h2>
-        <p className="text-sm text-gray-500 mt-1">
-          选择导出选项，生成 PPT 文件
-        </p>
       </div>
 
       <div className="p-4 space-y-6">
@@ -117,34 +60,7 @@ export default function ExportPanel({ projectId, projectName }: ExportPanelProps
                     : 'border-gray-200 hover:border-gray-300'
                 }`}
               >
-                {/* 主题预览 */}
-                <div
-                  className="h-16 rounded mb-2 flex flex-col justify-center px-2"
-                  style={{
-                    backgroundColor: `#${theme.preview?.background || 'f0f0f0'}`
-                  }}
-                >
-                  <div
-                    className="text-xs font-bold"
-                    style={{ color: `#${theme.preview?.titleColor || '333' }}}
-                  >
-                    {theme.name}
-                  </div>
-                  <div className="flex space-x-1 mt-1">
-                    <div
-                      className="w-4 h-1 rounded"
-                      style={{ backgroundColor: `#${theme.preview?.accentColor || 'ddd' }}}
-                    />
-                    <div
-                      className="w-4 h-1 rounded opacity-50"
-                      style={{ backgroundColor: `#${theme.preview?.accentColor || 'ddd' }}}
-                    />
-                    <div
-                      className="w-4 h-1 rounded opacity-25"
-                      style={{ backgroundColor: `#${theme.preview?.accentColor || 'ddd' }}}
-                    />
-                  </div>
-                </div>
+                {renderThemePreview(theme)}
                 
                 <span className="text-sm font-medium">{theme.name}</span>
                 

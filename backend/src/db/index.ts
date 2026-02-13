@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import sqlite3 from 'sqlite3';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -12,17 +12,52 @@ if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
 
-const db = new Database(dbPath);
-
 // 启用外键约束
-db.pragma('foreign_keys = ON');
+const db = new sqlite3.Database(dbPath, sqlite3.OPEN_READWRITE | sqlite3.OPEN_CREATE, (err) => {
+  if (err) {
+    console.error('Failed to connect to database:', err);
+  } else {
+    console.log('📦 Connected to SQLite database:', dbPath);
+  }
+});
+
+// 启用外键
+db.run('PRAGMA foreign_keys = ON');
+
+// Promisify database operations
+const dbRun = (sql: string, params: any[] = []): Promise<void> => {
+  return new Promise((resolve, reject) => {
+    db.run(sql, params, (err) => {
+      if (err) reject(err);
+      else resolve();
+    });
+  });
+};
+
+const dbGet = <T>(sql: string, params: any[] = []): Promise<T | undefined> => {
+  return new Promise((resolve, reject) => {
+    db.get(sql, params, (err, row) => {
+      if (err) reject(err);
+      else resolve(row as T | undefined);
+    });
+  });
+};
+
+const dbAll = <T>(sql: string, params: any[] = []): Promise<T[]> => {
+  return new Promise((resolve, reject) => {
+    db.all(sql, params, (err, rows) => {
+      if (err) reject(err);
+      else resolve(rows as T[]);
+    });
+  });
+};
 
 // 初始化数据库表
-function initializeDatabase() {
+async function initializeDatabase() {
   console.log('📦 Initializing SQLite database...');
   
   // 用户表
-  db.exec(`
+  await dbRun(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       email TEXT UNIQUE NOT NULL,
@@ -36,7 +71,7 @@ function initializeDatabase() {
   `);
   
   // 项目表
-  db.exec(`
+  await dbRun(`
     CREATE TABLE IF NOT EXISTS projects (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
@@ -59,7 +94,7 @@ function initializeDatabase() {
   `);
   
   // 素材表
-  db.exec(`
+  await dbRun(`
     CREATE TABLE IF NOT EXISTS materials (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
@@ -82,7 +117,7 @@ function initializeDatabase() {
   `);
   
   // 文件表
-  db.exec(`
+  await dbRun(`
     CREATE TABLE IF NOT EXISTS files (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
@@ -101,7 +136,7 @@ function initializeDatabase() {
   `);
   
   // AI 调用记录表
-  db.exec(`
+  await dbRun(`
     CREATE TABLE IF NOT EXISTS ai_tokens (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,
@@ -122,24 +157,25 @@ function initializeDatabase() {
   `);
   
   // 创建索引
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_projects_user_id ON projects(user_id)`);
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status)`);
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_materials_user_id ON materials(user_id)`);
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_materials_project_id ON materials(project_id)`);
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_files_user_id ON files(user_id)`);
-  db.exec(`CREATE INDEX IF NOT EXISTS idx_ai_tokens_user_id ON ai_tokens(user_id)`);
+  await dbRun('CREATE INDEX IF NOT EXISTS idx_projects_user_id ON projects(user_id)');
+  await dbRun('CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status)');
+  await dbRun('CREATE INDEX IF NOT EXISTS idx_materials_user_id ON materials(user_id)');
+  await dbRun('CREATE INDEX IF NOT EXISTS idx_materials_project_id ON materials(project_id)');
+  await dbRun('CREATE INDEX IF NOT EXISTS idx_files_user_id ON files(user_id)');
+  await dbRun('CREATE INDEX IF NOT EXISTS idx_ai_tokens_user_id ON ai_tokens(user_id)');
   
   console.log('✅ Database initialized successfully');
   console.log(`📁 Database location: ${dbPath}`);
 }
 
-export { db, initializeDatabase, dbPath };
+// 初始化数据库
+initializeDatabase().catch(console.error);
 
 // 方便查询的封装
 export const queries = {
   // 项目相关
   projects: {
-    findAll: (userId: string, options?: { page?: number; limit?: number; status?: string }) => {
+    findAll: async (userId: string, options?: { page?: number; limit?: number; status?: string }) => {
       const page = options?.page || 1;
       const limit = options?.limit || 10;
       const offset = (page - 1) * limit;
@@ -155,11 +191,10 @@ export const queries = {
       sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
       params.push(limit, offset);
       
-      const stmt = db.prepare(sql);
-      return stmt.all(...params);
+      return dbAll(sql, params);
     },
     
-    count: (userId: string, status?: string) => {
+    count: async (userId: string, status?: string): Promise<number> => {
       let sql = 'SELECT COUNT(*) as total FROM projects WHERE user_id = ?';
       const params: any[] = [userId];
       
@@ -168,21 +203,19 @@ export const queries = {
         params.push(status);
       }
       
-      const stmt = db.prepare(sql);
-      return stmt.get(...params)?.total || 0;
+      const result = await dbGet<{ total: number }>(sql, params);
+      return result?.total || 0;
     },
     
-    findById: (id: string) => {
-      const stmt = db.prepare('SELECT * FROM projects WHERE id = ?');
-      return stmt.get(id);
+    findById: async (id: string) => {
+      return dbGet('SELECT * FROM projects WHERE id = ?', [id]);
     },
     
-    create: (project: any) => {
-      const stmt = db.prepare(`
+    create: async (project: any) => {
+      await dbRun(`
         INSERT INTO projects (id, user_id, name, type, status, theme, purpose, audience, duration, page_range, outline, pages)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-      return stmt.run(
+      `, [
         project.id,
         project.userId,
         project.name,
@@ -195,10 +228,10 @@ export const queries = {
         project.pageRange,
         JSON.stringify(project.outline || []),
         JSON.stringify(project.pages || [])
-      );
+      ]);
     },
     
-    update: (id: string, updates: any) => {
+    update: async (id: string, updates: any) => {
       const fields: string[] = [];
       const values: any[] = [];
       
@@ -213,25 +246,23 @@ export const queries = {
         }
       });
       
-      if (fields.length === 0) return null;
+      if (fields.length === 0) return;
       
       fields.push("updated_at = datetime('now')");
       values.push(id);
       
       const sql = `UPDATE projects SET ${fields.join(', ')} WHERE id = ?`;
-      const stmt = db.prepare(sql);
-      return stmt.run(...values);
+      await dbRun(sql, values);
     },
     
-    delete: (id: string) => {
-      const stmt = db.prepare('DELETE FROM projects WHERE id = ?');
-      return stmt.run(id);
+    delete: async (id: string) => {
+      await dbRun('DELETE FROM projects WHERE id = ?', [id]);
     }
   },
   
   // 素材相关
   materials: {
-    findAll: (userId: string, options?: { page?: number; limit?: number; type?: string; projectId?: string }) => {
+    findAll: async (userId: string, options?: { page?: number; limit?: number; type?: string; projectId?: string }) => {
       const page = options?.page || 1;
       const limit = options?.limit || 20;
       const offset = (page - 1) * limit;
@@ -252,16 +283,14 @@ export const queries = {
       sql += ' ORDER BY created_at DESC LIMIT ? OFFSET ?';
       params.push(limit, offset);
       
-      const stmt = db.prepare(sql);
-      return stmt.all(...params);
+      return dbAll(sql, params);
     },
     
-    create: (material: any) => {
-      const stmt = db.prepare(`
+    create: async (material: any) => {
+      await dbRun(`
         INSERT INTO materials (id, user_id, project_id, page_id, type, category, url, local_path, filename, original_filename, metadata, source, usage)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-      return stmt.run(
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [
         material.id,
         material.userId,
         material.projectId,
@@ -275,23 +304,21 @@ export const queries = {
         JSON.stringify(material.metadata || {}),
         JSON.stringify(material.source || {}),
         JSON.stringify(material.usage || {})
-      );
+      ]);
     },
     
-    delete: (id: string) => {
-      const stmt = db.prepare('DELETE FROM materials WHERE id = ?');
-      return stmt.run(id);
+    delete: async (id: string) => {
+      await dbRun('DELETE FROM materials WHERE id = ?', [id]);
     }
   },
   
   // AI Token 相关
   aiTokens: {
-    create: (token: any) => {
-      const stmt = db.prepare(`
+    create: async (token: any) => {
+      await dbRun(`
         INSERT INTO ai_tokens (id, user_id, project_id, type, model, prompt, input_tokens, output_tokens, response, cost, status, error)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-      return stmt.run(
+      `, [
         token.id,
         token.userId,
         token.projectId,
@@ -304,9 +331,10 @@ export const queries = {
         token.cost,
         token.status,
         token.error ? JSON.stringify(token.error) : null
-      );
+      ]);
     }
   }
 };
 
+export { db, initializeDatabase };
 export default db;

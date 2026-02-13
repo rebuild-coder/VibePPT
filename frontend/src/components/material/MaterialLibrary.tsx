@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import { Upload, Image, Trash2, Search, Folder, Grid, List } from 'lucide-react';
-import { useMaterialList, useUploadMaterial, useDeleteMaterial } from '../hooks/useApi';
+import { useMaterialList, useUploadMaterial, useDeleteMaterial } from '../../hooks/useApi';
 import toast from 'react-hot-toast';
 
 interface Material {

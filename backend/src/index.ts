@@ -3,6 +3,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
 import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 // 确保 uploads 和 exports 目录存在
 const ensureDir = (dir: string) => {
@@ -20,6 +22,15 @@ dotenv.config();
 // Initialize database
 import { initializeDatabase } from './db/index.js';
 initializeDatabase();
+
+// Import routes
+import projectsRouter from './routes/projects.js';
+import outlineRouter from './routes/outline.js';
+import aiRouter from './routes/ai.js';
+import materialsRouter from './routes/materials.js';
+import authRouter from './routes/auth.js';
+import filesRouter from './routes/files.js';
+import exportRouter from './routes/export.js';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -44,18 +55,13 @@ app.get('/api/health', (req, res) => {
 });
 
 // Routes
-app.use('/api/projects', require('./routes/projects'));
-app.use('/api/outline', require('./routes/outline'));
-app.use('/api/ai', require('./routes/ai'));
-app.use('/api/materials', require('./routes/materials'));
-app.use('/api/auth', require('./routes/auth'));
-app.use('/api/files', require('./routes/files'));
-app.use('/api/export', require('./routes/export'));
-
-// TODO: Routes (待开发)
-// app.use('/api/pages', require('./routes/pages'));
-// app.use('/api/export', require('./routes/export'));
-// app.use('/api/files', require('./routes/files'));
+app.use('/api/projects', projectsRouter);
+app.use('/api/outline', outlineRouter);
+app.use('/api/ai', aiRouter);
+app.use('/api/materials', materialsRouter);
+app.use('/api/auth', authRouter);
+app.use('/api/files', filesRouter);
+app.use('/api/export', exportRouter);
 
 // Error handling middleware
 app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {

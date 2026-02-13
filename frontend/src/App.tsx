@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useThemeStore } from './stores';
+import { useAppStore } from './stores';
 
 // Layout
 import MainLayout from './components/layout/MainLayout';
@@ -11,7 +11,7 @@ import EditorPage from './pages/Editor';
 import PreviewPage from './pages/Preview';
 
 function App() {
-  const { theme } = useThemeStore();
+  const { theme } = useAppStore();
 
   return (
     <div className={theme}>
